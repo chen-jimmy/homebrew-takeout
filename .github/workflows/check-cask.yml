@@ -20,7 +20,12 @@ jobs:
           token=chen-jimmy/takeout/takeout-restore
           brew tap chen-jimmy/takeout
           if brew help trust >/dev/null 2>&1; then brew trust --cask "$token"; fi
-          brew install --cask "$token"
+          log="$RUNNER_TEMP/takeout-install.log"
+          brew install --cask "$token" 2>&1 | tee "$log"
+          if grep -Ei 'depends_on macos:.*deprecated|deprecated.*depends_on macos:' "$log"; then
+            echo "::error::Homebrew flagged deprecated macOS requirement syntax"
+            exit 1
+          fi
           app="/Applications/Takeout Restore.app"
           codesign --verify --strict --all-architectures "$app"
           res="$app/Contents/Resources"

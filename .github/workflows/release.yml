@@ -55,6 +55,14 @@ jobs:
           PY
           sha256sum "${files[@]}" > SHA256SUMS.txt
           sha=$(head -1 SHA256SUMS.txt | cut -d' ' -f1)
+          # Keep the checked-in cask authoritative for all non-release fields.
+          cask=../Casks/takeout-restore.rb
+          sed -i -E -e "s/^  version .*/  version \"$version\"/" \
+                    -e "s/^  sha256 .*/  sha256 \"$sha\"/" "$cask"
+          grep -Fxq "  version \"$version\"" "$cask"
+          grep -Fxq "  sha256 \"$sha\"" "$cask"
+          grep -Eq '^  depends_on macos: :[a-z_]+$' "$cask"
+          ruby -c "$cask"
           if ! gh release view "$tag" >/dev/null 2>&1; then
             gh release create "$tag" --target main --draft --title "Takeout Restore $version" --notes "Choose the DMG for macOS 14+, ZIP for Windows x64, or tar.gz for Linux x64. Python and ExifTool are included. See [installation instructions](https://github.com/chen-jimmy/homebrew-takeout#readme) for requirements and platform signing details."
           fi
@@ -72,22 +80,6 @@ jobs:
             gh release edit "$tag" --draft=false --latest
           fi
           cd ..
-          cat > Casks/takeout-restore.rb <<RUBY
-          cask "takeout-restore" do
-            version "$version"
-            sha256 "$sha"
-
-            url "https://github.com/chen-jimmy/homebrew-takeout/releases/download/v#{version}/Takeout-Restore-#{version}.dmg"
-            name "Takeout Restore"
-            desc "Restore photo and video metadata from Google Photos Takeout exports"
-            homepage "https://github.com/chen-jimmy/homebrew-takeout/"
-
-            depends_on macos: ">= :sonoma"
-
-            app "Takeout Restore.app"
-          end
-          RUBY
-          ruby -c Casks/takeout-restore.rb
           git add Casks/takeout-restore.rb
           if ! git diff --cached --quiet; then
             git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Update Takeout Restore to $tag"

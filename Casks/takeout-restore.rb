@@ -7,7 +7,7 @@ cask "takeout-restore" do
   desc "Restore photo and video metadata from Google Photos Takeout exports"
   homepage "https://github.com/chen-jimmy/homebrew-takeout/"
 
-  depends_on macos: ">= :sonoma"
+  depends_on macos: :sonoma
 
   app "Takeout Restore.app"
 end
