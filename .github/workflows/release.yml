@@ -1,0 +1,96 @@
+name: Publish release and cask
+on:
+  push:
+    branches: ['incoming/v*']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: publish-binaries
+jobs:
+  publish:
+    if: startsWith(github.ref, 'refs/heads/incoming/v')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Verify archives and release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME#incoming/}"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]
+          version="${tag#v}"
+          if test -e Casks/takeout-restore.rb; then
+            old=$(awk -F'"' '/^  version / {print $2}' Casks/takeout-restore.rb)
+            dpkg --compare-versions "$version" ge "$old"
+          fi
+          mkdir -p Casks payload
+          stem="Takeout-Restore-$version"
+          files=("$stem.dmg" "$stem-Windows-x64.zip" "$stem-Linux-x64.tar.gz")
+          for file in "${files[@]}"; do
+            git show "$GITHUB_SHA:payload/$file" > "payload/$file"
+          done
+          cd payload
+          python3 - <<'PY'
+          import pathlib, zipfile, tarfile
+          for file in pathlib.Path('.').iterdir():
+              if file.suffix == '.zip':
+                  with zipfile.ZipFile(file) as z:
+                      assert z.testzip() is None
+                      names = z.namelist()
+                      assert 'TakeoutRestore/TakeoutRestore.exe' in names
+              elif file.suffix == '.gz':
+                  with tarfile.open(file) as t:
+                      names = t.getnames()
+                      assert 'TakeoutRestore/TakeoutRestore' in names
+              else:
+                  with file.open('rb') as f:
+                      f.seek(-512,2)
+                      assert f.read(4) == b'koly'
+                  continue
+              assert not any(pathlib.PurePosixPath(n).name.lower() in ('desktop.py','restore.py','restore.swift') for n in names)
+          PY
+          sha256sum "${files[@]}" > SHA256SUMS.txt
+          sha=$(head -1 SHA256SUMS.txt | cut -d' ' -f1)
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --target main --draft --title "Takeout Restore $version" --notes "Choose the DMG for macOS 14+, ZIP for Windows x64, or tar.gz for Linux x64. Python and ExifTool are included. See [installation instructions](https://github.com/chen-jimmy/homebrew-takeout#readme) for requirements and platform signing details."
+          fi
+          if [[ $(gh release view "$tag" --json isDraft -q .isDraft) == true ]]; then
+            gh release upload "$tag" "${files[@]}" SHA256SUMS.txt --clobber
+          fi
+          gh release view "$tag" --json assets > ../assets.json
+          python3 - <<'PY'
+          import pathlib, json, hashlib
+          remote={a['name']:a['digest'] for a in json.load(open('../assets.json'))['assets']}
+          for p in pathlib.Path('.').iterdir():
+              assert remote[p.name]=='sha256:'+hashlib.sha256(p.read_bytes()).hexdigest()
+          PY
+          if [[ $(gh release view "$tag" --json isDraft -q .isDraft) == true ]]; then
+            gh release edit "$tag" --draft=false --latest
+          fi
+          cd ..
+          cat > Casks/takeout-restore.rb <<RUBY
+          cask "takeout-restore" do
+            version "$version"
+            sha256 "$sha"
+
+            url "https://github.com/chen-jimmy/homebrew-takeout/releases/download/v#{version}/Takeout-Restore-#{version}.dmg"
+            name "Takeout Restore"
+            desc "Restore photo and video metadata from Google Photos Takeout exports"
+            homepage "https://github.com/chen-jimmy/homebrew-takeout/"
+
+            depends_on macos: ">= :sonoma"
+
+            app "Takeout Restore.app"
+          end
+          RUBY
+          ruby -c Casks/takeout-restore.rb
+          git add Casks/takeout-restore.rb
+          if ! git diff --cached --quiet; then
+            git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Update Takeout Restore to $tag"
+            git push origin HEAD:main
+          fi
+          git push origin --delete "$GITHUB_REF_NAME"
