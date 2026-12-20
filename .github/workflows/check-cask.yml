@@ -1,0 +1,33 @@
+name: Homebrew install check
+on:
+  workflow_dispatch:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  install:
+    runs-on: macos-15
+    timeout-minutes: 12
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      HOMEBREW_NO_ANALYTICS: 1
+      HOMEBREW_NO_INSTALL_CLEANUP: 1
+    steps:
+      - name: Install the publicly accessible cask, verify the app and uninstall
+        run: |
+          set -euo pipefail
+          brew --version
+          token=chen-jimmy/takeout/takeout-restore
+          brew tap chen-jimmy/takeout
+          if brew help trust >/dev/null 2>&1; then brew trust --cask "$token"; fi
+          brew install --cask "$token"
+          app="/Applications/Takeout Restore.app"
+          codesign --verify --strict --all-architectures "$app"
+          res="$app/Contents/Resources"
+          test ! -e "$res/Restore.swift"
+          test ! -e "$res/restore.py"
+          test -s "$res/restore.pyc"
+          env -i PATH=/usr/bin:/bin "$res/runtime/bin/python3.13" -I -B -S -c 'import zipfile, zoneinfo, sys; print(sys.version)'
+          /usr/bin/perl "$res/runtime/ExifTool/exiftool" -config '' -ver
+          brew uninstall --cask "$token"
+          test ! -e "$app"

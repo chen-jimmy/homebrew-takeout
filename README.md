@@ -9,8 +9,12 @@ Restore capture dates, GPS coordinates and descriptions from Google Photos Takeo
 On macOS 14 or newer with Apple Silicon or Intel, drag the app from the DMG to Applications. Alternatively, install the cask with Homebrew.
 
 ```sh
+brew tap chen-jimmy/takeout
+brew trust --cask chen-jimmy/takeout/takeout-restore
 brew install --cask chen-jimmy/takeout/takeout-restore
 ```
+
+The trust command authorizes only this cask. Skip that line on older Homebrew versions without the trust command.
 
 To upgrade a Homebrew installation, run the following.
 

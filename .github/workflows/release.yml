@@ -94,3 +94,8 @@ jobs:
             git push origin HEAD:main
           fi
           git push origin --delete "$GITHUB_REF_NAME"
+  verify-installation:
+    needs: publish
+    permissions:
+      contents: read
+    uses: ./.github/workflows/check-cask.yml
