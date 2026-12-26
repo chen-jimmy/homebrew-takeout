@@ -1,6 +1,6 @@
 cask "takeout-restore" do
-  version "1.1"
-  sha256 "0c047167045cb3ef653bf4735efe2181d48c782dd84f96c273b3ac690675b997"
+  version "1.2"
+  sha256 "fea66f624649b76d97c0367a0d6e791670aafb9e2e9544e10ec56bc8d9184b5a"
 
   url "https://github.com/chen-jimmy/homebrew-takeout/releases/download/v#{version}/Takeout-Restore-#{version}.dmg"
   name "Takeout Restore"
